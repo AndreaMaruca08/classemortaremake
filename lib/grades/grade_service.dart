@@ -277,16 +277,16 @@ class GradeService {
     return consistency.clamp(0, 100);
   }
 
-  static double getAverage(List<Grade> grades) {
+  static double getAverage(List<Grade> grades, {bool? bySubject}) {
+    final bool useBySubject =
+        bySubject ?? HttpClient().settings.averageBySubject;
     final validGrades =
         grades.where((g) => !g.isCanceled && g.value > 0).toList();
     if (validGrades.isEmpty) return 0.0;
 
-    double sum = 0.0;
-    for (var g in validGrades) {
-      sum += g.value;
-    }
-    return sum / validGrades.length;
+    return useBySubject
+        ? _averageOfSubjectAverages(validGrades)
+        : _averageOfGrades(validGrades);
   }
 
   static Color getGradeColor(double value) {
