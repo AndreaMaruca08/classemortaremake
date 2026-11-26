@@ -51,31 +51,38 @@ class _PctoPageState extends State<PctoPage> {
                 final isCompleted = data.totalAttendanceHours >= fixedTargetHours;
                 final progress = (data.totalAttendanceHours / fixedTargetHours).clamp(0.0, 1.0);
 
-                return SingleChildScrollView(
+                return CustomScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildSummaryCard(data, progress, isCompleted, fixedTargetHours),
-                      24.height,
-                      const Text(
-                        "Esperienze Formative",
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildSummaryCard(data, progress, isCompleted, fixedTargetHours),
+                            24.height,
+                            const Text(
+                              "Esperienze Formative",
+                              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                            ),
+                            16.height,
+                          ],
+                        ),
                       ),
-                      16.height,
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.separated(
                         itemCount: data.experiences.length,
                         separatorBuilder: (context, index) => 12.height,
                         itemBuilder: (context, index) {
                           return _ExperienceCard(experience: data.experiences[index]);
                         },
                       ),
-                      80.height,
-                    ],
-                  ),
+                    ),
+                    SliverToBoxAdapter(child: 96.height),
+                  ],
                 );
               },
             ),

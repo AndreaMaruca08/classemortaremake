@@ -2,52 +2,23 @@ import 'package:classemortaremake/core/extension/spacing_extension.dart';
 import 'package:classemortaremake/core/extension/theme_extension.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../info.dart';
 
-class InfoCard extends StatefulWidget {
+class InfoCard extends StatelessWidget {
   final Info info;
-  final VoidCallback? onStatusChanged;
+  final bool isDone;
+  final ValueChanged<bool>? onToggleDone;
 
-  const InfoCard({super.key, required this.info, this.onStatusChanged});
+  const InfoCard({
+    super.key,
+    required this.info,
+    this.isDone = false,
+    this.onToggleDone,
+  });
 
-  @override
-  State<InfoCard> createState() => _InfoCardState();
-}
-
-class _InfoCardState extends State<InfoCard> {
-  bool _isDone = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadDoneStatus();
-  }
-
-  Future<void> _loadDoneStatus() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) {
-      setState(() {
-        _isDone = prefs.getBool(widget.info.storageKey) ?? false;
-      });
-    }
-  }
-
-  Future<void> _toggleDone(bool? value) async {
-    if (value == null) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(widget.info.storageKey, value);
-    if (mounted) {
-      setState(() => _isDone = value);
-    }
-    if (widget.onStatusChanged != null) {
-      widget.onStatusChanged!();
-    }
-  }
-
-  void _copyToClipboard() {
-    Clipboard.setData(ClipboardData(text: widget.info.description));
+  void _copyToClipboard(BuildContext context) {
+    Clipboard.setData(ClipboardData(text: info.description));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text("Testo copiato negli appunti"),
@@ -80,11 +51,11 @@ class _InfoCardState extends State<InfoCard> {
 
   @override
   Widget build(BuildContext context) {
-    final deadlineColor = _getDeadlineColor(widget.info.endDate);
+    final deadlineColor = _getDeadlineColor(info.endDate);
     final backgroundColor = deadlineColor.withValues(alpha: 0.3);
 
     return Opacity(
-      opacity: _isDone ? 0.6 : 1.0,
+      opacity: isDone ? 0.6 : 1.0,
       child: Container(
         width: 330,
         height: 230,
@@ -100,12 +71,12 @@ class _InfoCardState extends State<InfoCard> {
               children: [
                 Expanded(
                   child: Text(
-                    widget.info.subject == "Non specificata"
-                        ? widget.info.teacherName
-                        : widget.info.subject,
+                    info.subject == "Non specificata"
+                        ? info.teacherName
+                        : info.subject,
                     style: context.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.bold,
-                      decoration: _isDone ? TextDecoration.lineThrough : null,
+                      decoration: isDone ? TextDecoration.lineThrough : null,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -113,21 +84,25 @@ class _InfoCardState extends State<InfoCard> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.copy_rounded, size: 18),
-                  onPressed: _copyToClipboard,
+                  onPressed: () => _copyToClipboard(context),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   constraints: const BoxConstraints(),
                   tooltip: "Copia testo",
                 ),
                 IconButton(
                   icon: const Icon(Icons.call, size: 18),
-                  onPressed: () => _askChatGPT(),
+                  onPressed: _askChatGPT,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   constraints: const BoxConstraints(),
                   tooltip: "Chiama chatgpt per aiuto",
                 ),
                 Checkbox(
-                  value: _isDone,
-                  onChanged: _toggleDone,
+                  value: isDone,
+                  onChanged: (value) {
+                    if (value != null) {
+                      onToggleDone?.call(value);
+                    }
+                  },
                   activeColor: deadlineColor,
                 ),
               ],
@@ -136,10 +111,10 @@ class _InfoCardState extends State<InfoCard> {
               children: [
                 const Icon(Icons.access_time, size: 14),
                 4.width,
-                Text(widget.info.time, style: context.textTheme.bodySmall),
+                Text(info.time, style: context.textTheme.bodySmall),
               ],
             ),
-            if (widget.info.subject != "Non specificata") ...[
+            if (info.subject != "Non specificata") ...[
               4.height,
               Row(
                 children: [
@@ -147,7 +122,7 @@ class _InfoCardState extends State<InfoCard> {
                   4.width,
                   Expanded(
                     child: Text(
-                      widget.info.teacherName,
+                      info.teacherName,
                       style: context.textTheme.bodySmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -160,9 +135,9 @@ class _InfoCardState extends State<InfoCard> {
             Expanded(
               child: SingleChildScrollView(
                 child: Text(
-                  widget.info.description,
+                  info.description,
                   style: context.textTheme.bodyMedium?.copyWith(
-                    decoration: _isDone ? TextDecoration.lineThrough : null,
+                    decoration: isDone ? TextDecoration.lineThrough : null,
                   ),
                 ),
               ),
@@ -171,12 +146,12 @@ class _InfoCardState extends State<InfoCard> {
         ),
       ),
     );
-
   }
-  void _askChatGPT() async {
-    final subject = widget.info.subject == "null" ? widget.info.teacherName : widget.info.subject;
 
-    final prompt = Uri.encodeComponent("Aiutami a risolvere questo compito di $subject: ${widget.info.description}");
+  void _askChatGPT() async {
+    final subject = info.subject == "null" ? info.teacherName : info.subject;
+
+    final prompt = Uri.encodeComponent("Aiutami a risolvere questo compito di $subject: ${info.description}");
     final url = Uri.parse("https://chatgpt.com/?q=$prompt");
 
     try {
@@ -189,6 +164,4 @@ class _InfoCardState extends State<InfoCard> {
       print("Errore durante il lancio dell'URL: $e");
     }
   }
-
-
 }

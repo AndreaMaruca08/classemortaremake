@@ -31,12 +31,14 @@ class _StreakDetailPageState extends State<StreakDetailPage> {
     return Scaffold(
       key: _scaffoldKey,
       drawer: const AppDrawer(),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            PageTitle(text: "Dettaglio Streak", scaffoldKey: _scaffoldKey),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: PageTitle(text: "Dettaglio Streak", scaffoldKey: _scaffoldKey),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -49,13 +51,11 @@ class _StreakDetailPageState extends State<StreakDetailPage> {
                   24.height,
                   const Divider(),
                   16.height,
-
                   const Text(
                     'Tutte le Streak',
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                   10.height,
-
                   if (allStreaks.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 32.0),
@@ -66,28 +66,29 @@ class _StreakDetailPageState extends State<StreakDetailPage> {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    )
-                  else
-                    ListView.builder(
-                      physics: const NeverScrollableScrollPhysics(),
-                      shrinkWrap: true,
-                      itemCount: allStreaks.length,
-                      itemBuilder: (BuildContext context, int index) {
-                        final streak = allStreaks[index];
-                        final int streakNumber = allStreaks.length - index;
-
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0),
-                          child: _StreakItemWidget(streak: streak, number: streakNumber),
-                        );
-                      },
                     ),
-                  100.height,
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          if (allStreaks.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              sliver: SliverList.builder(
+                itemCount: allStreaks.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final streak = allStreaks[index];
+                  final int streakNumber = allStreaks.length - index;
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: _StreakItemWidget(streak: streak, number: streakNumber),
+                  );
+                },
+              ),
+            ),
+          SliverToBoxAdapter(child: 116.height),
+        ],
       ),
     );
   }

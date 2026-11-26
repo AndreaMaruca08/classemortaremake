@@ -62,37 +62,44 @@ class _HolidaysPageState extends State<HolidaysPage> {
                 final DateTime christmas = DateTime(DateTime.now().year, 12, 25);
                 final DateTime schoolEnd = periods.last.start;
 
-                return SingleChildScrollView(
+                return CustomScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildSectionTitle("Eventi Speciali"),
-                      12.height,
-                      _SpecialEventCard(title: "Natale", targetDate: christmas, icon: Icons.celebration),
-                      12.height,
-                      _SpecialEventCard(title: "Fine della scuola", targetDate: schoolEnd, icon: Icons.school),
-                      24.height,
-                      _buildSectionTitle("Periodi di vacanza"),
-                      8.height,
-                      Text(
-                        "(Esclusi i weekend standard)",
-                        style: context.textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildSectionTitle("Eventi Speciali"),
+                            12.height,
+                            _SpecialEventCard(title: "Natale", targetDate: christmas, icon: Icons.celebration),
+                            12.height,
+                            _SpecialEventCard(title: "Fine della scuola", targetDate: schoolEnd, icon: Icons.school),
+                            24.height,
+                            _buildSectionTitle("Periodi di vacanza"),
+                            8.height,
+                            Text(
+                              "(Esclusi i weekend standard)",
+                              style: context.textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+                            ),
+                            16.height,
+                          ],
+                        ),
                       ),
-                      16.height,
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.separated(
                         itemCount: periods.length,
                         separatorBuilder: (context, index) => 12.height,
                         itemBuilder: (context, index) {
                           return _HolidayPeriodCard(period: periods[index]);
                         },
                       ),
-                      80.height,
-                    ],
-                  ),
+                    ),
+                    SliverToBoxAdapter(child: 96.height),
+                  ],
                 );
               },
             ),

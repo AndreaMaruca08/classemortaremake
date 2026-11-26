@@ -17,6 +17,7 @@ import 'core/theme/app_theme.dart';
 import 'auth/auth_wrapper.dart';
 import 'agenda/agenda_page.dart';
 import 'grades/subjects_page.dart';
+import 'home/home_loading_page.dart';
 import 'home/home_page.dart';
 import 'subjects/subjects_teacher_page.dart';
 import 'core/api/page_transition.dart';
@@ -67,6 +68,9 @@ class ClasseMortaPlus extends StatelessWidget {
               case '/home':
                 page = const HomePage(studentCode: '');
                 break;
+              case '/home_loading':
+                page = HomeLoadingPage(studentCode: HttpClient().studentCode ?? '');
+                break;
               case '/subjects':
                 page = const SubjectsPage();
                 break;
@@ -81,9 +85,6 @@ class ClasseMortaPlus extends StatelessWidget {
                 break;
               case '/notes':
                 page = const NotesPage();
-                break;
-              case '/report_cards':
-                page = _placeholder("Pagelle");
                 break;
               case '/didactic':
                 page = const DidacticPage();

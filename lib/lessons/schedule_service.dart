@@ -4,12 +4,37 @@ import 'lesson_hour.dart';
 import 'day.dart';
 
 class ScheduleService {
-  final HttpClient _client = HttpClient();
+  static final ScheduleService _instance = ScheduleService._internal();
+  factory ScheduleService() => _instance;
+  ScheduleService._internal();
 
-  Future<List<List<Day>>> fetchTwoWeeksSchedule() async {
+  final HttpClient _client = HttpClient();
+  List<List<Day>>? _cachedSchedule;
+  Future<List<List<Day>>>? _inFlightSchedule;
+
+  Future<List<List<Day>>> fetchTwoWeeksSchedule({bool forceRefresh = false}) {
+    if (_cachedSchedule != null && !forceRefresh) {
+      return Future.value(_cachedSchedule!);
+    }
+    if (_inFlightSchedule != null && !forceRefresh) {
+      return _inFlightSchedule!;
+    }
+
+    final future = _fetchTwoWeeksScheduleInternal();
+    _inFlightSchedule = future;
+    future.whenComplete(() {
+      if (identical(_inFlightSchedule, future)) {
+        _inFlightSchedule = null;
+      }
+    });
+    return future;
+  }
+
+  Future<List<List<Day>>> _fetchTwoWeeksScheduleInternal() async {
+
     final now = DateTime.now();
     final int weekday = now.weekday;
-    
+
     final today = DateTime(now.year, now.month, now.day);
     // Monday of this week
     final mondayThisWeek = today.subtract(Duration(days: weekday - 1));
@@ -17,7 +42,7 @@ class ScheduleService {
     final int schoolYearStartYear = now.month >= 9 ? now.year : now.year - 1;
     final schoolYearStart = DateTime(schoolYearStartYear, 9, 1);
 
-    DateTime startRange = mondayThisWeek.subtract(const Duration(days: 28));
+    DateTime startRange = mondayThisWeek.subtract(const Duration(days: 7));
     if (startRange.isBefore(schoolYearStart)) {
       startRange = schoolYearStart;
     }
@@ -29,7 +54,7 @@ class ScheduleService {
 
     final startStr = _formatDate(startRange);
     final endStr = _formatDate(endRange);
-    
+
     final endpoint = "students/${_client.numericCode}/lessons/$startStr/$endStr";
     final response = await _client.get(endpoint);
 
@@ -37,9 +62,9 @@ class ScheduleService {
       throw Exception("Failed to fetch lessons range");
     }
 
-    final json = jsonDecode(response.body);
+    final json = await HttpClient.decodeJson(response.body);
     final List<dynamic> allLessons = json['lessons'] ?? [];
-    
+
     // Group all lessons by date
     final Map<String, List<LessonHour>> lessonsByDate = {};
     for (var l in allLessons) {
@@ -53,7 +78,13 @@ class ScheduleService {
     final List<Day> week2 = _buildWeek(mondayThisWeek.subtract(const Duration(days: 7)), lessonsByDate);
 
     final bool week2Empty = week2.every((d) => d.hours.isEmpty);
-    return [week1, week2Empty ? week1 : week2];
+    _cachedSchedule = [week1, week2Empty ? week1 : week2];
+    return _cachedSchedule!;
+  }
+
+  void clearCache() {
+    _cachedSchedule = null;
+    _inFlightSchedule = null;
   }
 
   List<Day> _buildWeek(DateTime monday, Map<String, List<LessonHour>> data) {

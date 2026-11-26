@@ -1,4 +1,4 @@
-import 'package:http/http.dart' as http;
+import '../core/api/http_client.dart';
 
 class ReportCard {
   String title;
@@ -18,7 +18,7 @@ class ReportCard {
 
   static Future<String> getHtml(String url) async {
     if (url.isEmpty) return "";
-    final response = await http.get(Uri.parse(url));
+    final response = await HttpClient().getExternal(url);
     if (response.statusCode == 200) {
       return response.body;
     } else {
@@ -26,11 +26,7 @@ class ReportCard {
     }
   }
 
-  static Future<List<ReportCard>> fromJsonList(List<dynamic> json) async {
-    List<ReportCard> reportCards = [];
-    for (var item in json) {
-      reportCards.add(await fromJson(item));
-    }
-    return reportCards;
+  static Future<List<ReportCard>> fromJsonList(List<dynamic> json) {
+    return Future.wait(json.map((item) => fromJson(item)));
   }
 }

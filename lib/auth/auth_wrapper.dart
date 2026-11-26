@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/api/http_client.dart';
 import '../localStorage/save.dart';
-import '../home/home_page.dart';
+import '../home/home_loading_page.dart';
 import 'login_page.dart';
 
 class AuthWrapper extends StatefulWidget {
@@ -84,7 +84,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
     }
 
     if (_isAuthenticated) {
-      return HomePage(studentCode: HttpClient().studentCode ?? '');
+      return HomeLoadingPage(studentCode: HttpClient().studentCode ?? '');
     }
 
     return LoginPage(onLoginSuccess: _onLoginSuccess);

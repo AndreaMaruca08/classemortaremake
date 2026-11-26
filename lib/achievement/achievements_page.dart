@@ -88,8 +88,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 final reached = achievements.where((a) => a.reached).toList();
                 final notReached = achievements.where((a) => !a.reached).toList();
 
-                return CustomScrollView(
-                  slivers: [
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: CustomScrollView(
+                      slivers: [
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -171,7 +174,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
                       ),
                     ),
                     const SliverToBoxAdapter(child: SizedBox(height: 100)),
-                  ],
+                      ],
+                    ),
+                  ),
                 );
               },
             ),

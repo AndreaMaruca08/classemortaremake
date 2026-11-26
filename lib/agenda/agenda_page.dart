@@ -28,12 +28,14 @@ class _AgendaPageState extends State<AgendaPage> {
   int _currentView = 0;
 
   SharedPreferences? _prefs;
+  late Future<OverviewData?> _overviewFuture;
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
 
   @override
   void initState() {
     super.initState();
+    _overviewFuture = _overviewService.fetchOverview();
     _loadPrefs();
     _selectedDay = _focusedDay;
   }
@@ -44,7 +46,18 @@ class _AgendaPageState extends State<AgendaPage> {
   }
 
   Future<void> _handleRefresh() async {
-    await _overviewService.fetchOverview(forceRefresh: true);
+    final future = _overviewService.fetchOverview(forceRefresh: true);
+    setState(() {
+      _overviewFuture = future;
+    });
+    await future;
+  }
+
+  bool _isItemDone(Info item) => _prefs?.getBool(item.storageKey) ?? false;
+
+  Future<void> _toggleItemDone(Info item, bool value) async {
+    final prefs = _prefs ??= await SharedPreferences.getInstance();
+    await prefs.setBool(item.storageKey, value);
     if (mounted) setState(() {});
   }
 
@@ -147,7 +160,7 @@ class _AgendaPageState extends State<AgendaPage> {
 
   Widget _buildListView() {
     return FutureBuilder<OverviewData?>(
-      future: _overviewService.fetchOverview(),
+      future: _overviewFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -191,7 +204,7 @@ class _AgendaPageState extends State<AgendaPage> {
 
   Widget _buildCalendarView() {
     return FutureBuilder<OverviewData?>(
-      future: _overviewService.fetchOverview(),
+      future: _overviewFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -223,80 +236,99 @@ class _AgendaPageState extends State<AgendaPage> {
         final List<Info> selectedEvents =
             selectedDayKey != null ? (eventMap[selectedDayKey] ?? []) : [];
 
-        return Column(
-          children: [
-            TableCalendar(
-              firstDay: DateTime.now().subtract(const Duration(days: 365 * 2)),
-              lastDay: DateTime.now().add(const Duration(days: 365 * 2)),
-              focusedDay: _focusedDay,
-              selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-              calendarFormat: CalendarFormat.month,
-              locale: 'it_IT',
-              startingDayOfWeek: StartingDayOfWeek.monday,
-              eventLoader: (day) {
-                final d = DateTime(day.year, day.month, day.day);
-                return eventMap[d] ?? [];
-              },
-              headerStyle: HeaderStyle(
-                formatButtonVisible: false,
-                titleCentered: true,
-                titleTextStyle: (context.textTheme.titleMedium ?? const TextStyle()).copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: context.colorScheme.primary,
-                ),
-                leftChevronIcon:
-                    Icon(Icons.chevron_left, color: context.colorScheme.primary),
-                rightChevronIcon:
-                    Icon(Icons.chevron_right, color: context.colorScheme.primary),
-              ),
-              calendarStyle: CalendarStyle(
-                todayDecoration: BoxDecoration(
-                  color: context.colorScheme.primary.withValues(alpha: 0.3),
-                  shape: BoxShape.circle,
-                ),
-                selectedDecoration: BoxDecoration(
-                  color: context.colorScheme.primary,
-                  shape: BoxShape.circle,
-                ),
-                markerDecoration: BoxDecoration(
-                  color: context.colorScheme.secondary,
-                  shape: BoxShape.circle,
-                ),
-                outsideDaysVisible: false,
-                defaultTextStyle:
-                    context.textTheme.bodyMedium ?? const TextStyle(),
-                weekendTextStyle:
-                    (context.textTheme.bodyMedium ?? const TextStyle())
-                        .copyWith(color: Colors.red[300]),
-              ),
-              onDaySelected: (selectedDay, focusedDay) {
-                setState(() {
-                  _selectedDay = selectedDay;
-                  _focusedDay = focusedDay;
-                });
-              },
-            ),
-            const Divider(),
-            Expanded(
-              child: selectedEvents.isEmpty
-                  ? Center(
-                      child: Text("Nessun evento per questo giorno",
-                          style: context.textTheme.bodySmall))
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: selectedEvents.length,
-                      itemBuilder: (context, index) {
-                        final item = selectedEvents[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12.0),
-                          child: InfoCard(
-                            info: item,
-                            onStatusChanged: () => setState(() {}),
-                          ),
-                        );
-                      },
+        return CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  TableCalendar(
+                    firstDay: DateTime.now().subtract(const Duration(days: 365 * 2)),
+                    lastDay: DateTime.now().add(const Duration(days: 365 * 2)),
+                    focusedDay: _focusedDay,
+                    selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+                    calendarFormat: CalendarFormat.month,
+                    availableGestures: AvailableGestures.horizontalSwipe,
+                    locale: 'it_IT',
+                    startingDayOfWeek: StartingDayOfWeek.monday,
+                    eventLoader: (day) {
+                      final d = DateTime(day.year, day.month, day.day);
+                      return eventMap[d] ?? [];
+                    },
+                    headerStyle: HeaderStyle(
+                      formatButtonVisible: false,
+                      titleCentered: true,
+                      titleTextStyle: (context.textTheme.titleMedium ?? const TextStyle()).copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: context.colorScheme.primary,
+                      ),
+                      leftChevronIcon:
+                          Icon(Icons.chevron_left, color: context.colorScheme.primary),
+                      rightChevronIcon:
+                          Icon(Icons.chevron_right, color: context.colorScheme.primary),
                     ),
+                    calendarStyle: CalendarStyle(
+                      todayDecoration: BoxDecoration(
+                        color: context.colorScheme.primary.withValues(alpha: 0.3),
+                        shape: BoxShape.circle,
+                      ),
+                      selectedDecoration: BoxDecoration(
+                        color: context.colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      markerDecoration: BoxDecoration(
+                        color: context.colorScheme.secondary,
+                        shape: BoxShape.circle,
+                      ),
+                      outsideDaysVisible: false,
+                      defaultTextStyle:
+                          context.textTheme.bodyMedium ?? const TextStyle(),
+                      weekendTextStyle:
+                          (context.textTheme.bodyMedium ?? const TextStyle())
+                              .copyWith(color: Colors.red[300]),
+                    ),
+                    onDaySelected: (selectedDay, focusedDay) {
+                      setState(() {
+                        _selectedDay = selectedDay;
+                        _focusedDay = focusedDay;
+                      });
+                    },
+                  ),
+                  const Divider(),
+                ],
+              ),
             ),
+            if (selectedEvents.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Text(
+                      "Nessun evento per questo giorno",
+                      style: context.textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+                sliver: SliverList.builder(
+                  itemCount: selectedEvents.length,
+                  itemBuilder: (context, index) {
+                    final item = selectedEvents[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: InfoCard(
+                        info: item,
+                        isDone: _isItemDone(item),
+                        onToggleDone: (val) => _toggleItemDone(item, val),
+                      ),
+                    );
+                  },
+                ),
+              ),
           ],
         );
       },
@@ -345,7 +377,8 @@ class _AgendaPageState extends State<AgendaPage> {
                 return _DateGroup(
                   date: date,
                   items: dayItems,
-                  onRefresh: () => setState(() {}),
+                  isItemDone: _isItemDone,
+                  onToggleDone: _toggleItemDone,
                 );
               },
             ),
@@ -413,10 +446,15 @@ class _ViewIndicator extends StatelessWidget {
 class _DateGroup extends StatelessWidget {
   final String date;
   final List<Info> items;
-  final VoidCallback onRefresh;
+  final bool Function(Info) isItemDone;
+  final void Function(Info, bool) onToggleDone;
 
-  const _DateGroup(
-      {required this.date, required this.items, required this.onRefresh});
+  const _DateGroup({
+    required this.date,
+    required this.items,
+    required this.isItemDone,
+    required this.onToggleDone,
+  });
 
   String _formatDate(String dateStr) {
     try {
@@ -459,7 +497,11 @@ class _DateGroup extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8.0),
                       child: SizedBox(
                         height: 230,
-                        child: InfoCard(info: item, onStatusChanged: onRefresh),
+                        child: InfoCard(
+                          info: item,
+                          isDone: isItemDone(item),
+                          onToggleDone: (val) => onToggleDone(item, val),
+                        ),
                       ),
                     ))
                 .toList(),

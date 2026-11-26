@@ -11,6 +11,7 @@ class GradeCircle extends StatefulWidget {
   final int animationMs;
   final VoidCallback? onTap;
   final bool showDetailOnTap;
+  final bool animate;
 
   const GradeCircle({
     super.key,
@@ -21,6 +22,7 @@ class GradeCircle extends StatefulWidget {
     required this.animationMs,
     this.onTap,
     this.showDetailOnTap = false,
+    this.animate = true,
   });
 
   @override
@@ -29,49 +31,53 @@ class GradeCircle extends StatefulWidget {
 
 class _GradeCircleState extends State<GradeCircle>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
+  AnimationController? _controller;
+  Animation<double>? _animation;
+
+  bool get _shouldAnimate => widget.animate && widget.animationMs > 0;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    if (_shouldAnimate) {
+      _initAnimation(begin: 0, end: widget.grade.value);
+      // Wait for the page transition to finish before starting
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (mounted) {
+          _controller?.forward();
+        }
+      });
+    }
+  }
+
+  void _initAnimation({required double begin, required double end}) {
+    _controller ??= AnimationController(
       vsync: this,
       duration: Duration(milliseconds: widget.animationMs),
     );
-
     _animation = Tween<double>(
-      begin: 0,
-      end: widget.grade.value,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
-
-    // Wait for the page transition to finish before starting
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        _controller.forward();
-      }
-    });
+      begin: begin,
+      end: end,
+    ).animate(CurvedAnimation(parent: _controller!, curve: Curves.easeOutCubic));
   }
 
   @override
   void didUpdateWidget(covariant GradeCircle oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.grade.value != widget.grade.value) {
-      _animation = Tween<double>(
-        begin: oldWidget.grade.value,
-        end: widget.grade.value,
-      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
-      _controller.forward(from: 0);
+    if (_shouldAnimate && oldWidget.grade.value != widget.grade.value) {
+      _initAnimation(begin: oldWidget.grade.value, end: widget.grade.value);
+      _controller?.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   Color _getGradeColor(double value) {
+    if (value <= 0) return Colors.grey;
     if (value >= 6) return Colors.green;
     if (value >= 5) return Colors.orange;
     return Colors.red;
@@ -79,6 +85,19 @@ class _GradeCircleState extends State<GradeCircle>
 
   @override
   Widget build(BuildContext context) {
+    final label = Center(
+      child: Text(
+        widget.grade.value <= 0 ? "-" : widget.grade.displayValue,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: widget.fontSize,
+          fontWeight: FontWeight.bold,
+          color: widget.grade.value <= 0 ? Colors.grey : null,
+        ),
+      ),
+    );
+    final gradeColor = _getGradeColor(widget.grade.value);
+
     return GestureDetector(
       onTap: widget.onTap ??
           (widget.showDetailOnTap
@@ -95,26 +114,30 @@ class _GradeCircleState extends State<GradeCircle>
                   );
                 }
               : null),
-      child: AnimatedBuilder(
-        animation: _animation,
-        builder: (context, child) {
-          return CircularProgressBar(
-            currentValue: _animation.value,
-            maxValue: 10,
-            size: widget.size,
-            strokeWidth: widget.size / 10,
-            color: _getGradeColor(widget.grade.value),
-            child: Center(
-              child: Text(
-                widget.grade.displayValue,
-                style: TextStyle(
-                  fontSize: widget.fontSize,
-                  fontWeight: FontWeight.bold,
-                ),
+      child: RepaintBoundary(
+        child: _animation != null
+            ? AnimatedBuilder(
+                animation: _animation!,
+                child: label,
+                builder: (context, child) {
+                  return CircularProgressBar(
+                    currentValue: _animation!.value,
+                    maxValue: 10,
+                    size: widget.size,
+                    strokeWidth: widget.size / 10,
+                    color: gradeColor,
+                    child: child,
+                  );
+                },
+              )
+            : CircularProgressBar(
+                currentValue: widget.grade.value,
+                maxValue: 10,
+                size: widget.size,
+                strokeWidth: widget.size / 10,
+                color: gradeColor,
+                child: label,
               ),
-            ),
-          );
-        },
       ),
     );
   }

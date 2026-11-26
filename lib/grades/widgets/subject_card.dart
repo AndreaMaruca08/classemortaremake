@@ -7,7 +7,7 @@ import 'package:classemortaremake/grades/subject_detail_page.dart';
 import 'package:classemortaremake/grades/widgets/grade_circle.dart';
 import 'package:flutter/material.dart';
 
-class SubjectCard extends StatelessWidget {
+class SubjectCard extends StatefulWidget {
   final Subject subject;
   final int animationMs;
 
@@ -18,19 +18,51 @@ class SubjectCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final averages = GradeService.getSubjectAverages(subject);
-    final sortedGrades = List<Grade>.from(subject.grades)
-      ..sort((a, b) => b.date.compareTo(a.date));
+  State<SubjectCard> createState() => _SubjectCardState();
+}
 
-    Grade? lastGrade;
-    Grade? secondLastGrade;
-    if (sortedGrades.isNotEmpty) {
-      lastGrade = sortedGrades[0];
-      if (sortedGrades.length > 1) {
-        secondLastGrade = sortedGrades[1];
+class _SubjectCardState extends State<SubjectCard> {
+  late List<Grade> _averages;
+  Grade? _lastGrade;
+  Grade? _secondLastGrade;
+
+  @override
+  void initState() {
+    super.initState();
+    _computeMetrics();
+  }
+
+  @override
+  void didUpdateWidget(covariant SubjectCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.subject != widget.subject) {
+      _computeMetrics();
+    }
+  }
+
+  void _computeMetrics() {
+    _averages = GradeService.getSubjectAverages(widget.subject);
+    Grade? first;
+    Grade? second;
+    for (final g in widget.subject.grades) {
+      if (first == null || g.date.compareTo(first.date) > 0) {
+        second = first;
+        first = g;
+      } else if (second == null || g.date.compareTo(second.date) > 0) {
+        second = g;
       }
     }
+    _lastGrade = first;
+    _secondLastGrade = second;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subject = widget.subject;
+    final animationMs = widget.animationMs;
+    final averages = _averages;
+    final lastGrade = _lastGrade;
+    final secondLastGrade = _secondLastGrade;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 16.0),
@@ -119,6 +151,7 @@ class _AverageColumn extends StatelessWidget {
           size: 90,
           fontSize: 17,
           animationMs: animationMs,
+          animate: false,
           onTap: () {
             Navigator.push(
               context,

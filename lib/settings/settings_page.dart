@@ -5,6 +5,9 @@ import 'package:classemortaremake/core/extension/theme_extension.dart';
 import 'package:classemortaremake/core/widgets/drawer.dart';
 import 'package:classemortaremake/core/widgets/title.dart';
 import 'package:classemortaremake/main.dart';
+import '../grades/grade_service.dart';
+import '../overview/overview_service.dart';
+import '../student/student_service.dart';
 import '../localStorage/save.dart';
 import '../auth/credentials.dart';
 
@@ -24,6 +27,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late double _trendChartAnim;
   late double _numbersChartAnim;
   late ThemeMode _themeMode;
+  late bool _averageBySubject;
   List<Credentials> _accounts = [];
 
   @override
@@ -33,6 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _trendChartAnim = _client.settings.trendChartAnimationMs.toDouble();
     _numbersChartAnim = _client.settings.numbersChartAnimationMs.toDouble();
     _themeMode = _client.settings.themeMode;
+    _averageBySubject = _client.settings.averageBySubject;
     _loadAccounts();
   }
 
@@ -59,10 +64,13 @@ class _SettingsPageState extends State<SettingsPage> {
       final response = await _client.doLogin();
 
       if (response != null) {
+        OverviewService().clearCache();
+        GradeService().clearCache();
+        StudentService().clearCache();
         await _storage.setCurrentAccount(creds.code);
         if (mounted) {
           Navigator.pop(context);
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+          Navigator.pushNamedAndRemoveUntil(context, '/home_loading', (route) => false);
         }
       } else {
         _client.init(oldCode!, oldPass!, oldPrev);
@@ -110,6 +118,9 @@ class _SettingsPageState extends State<SettingsPage> {
       await _storage.logout();
       
       // Clear current session singleton
+      OverviewService().clearCache();
+      GradeService().clearCache();
+      StudentService().clearCache();
       _client.token = null;
       _client.studentCode = null;
       _client.password = null;
@@ -127,8 +138,11 @@ class _SettingsPageState extends State<SettingsPage> {
       MaterialPageRoute(
         builder: (context) => _AddAccountOverlay(
           onSuccess: () {
+            OverviewService().clearCache();
+            GradeService().clearCache();
+            StudentService().clearCache();
             _loadAccounts();
-            Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+            Navigator.pushNamedAndRemoveUntil(context, '/home_loading', (route) => false);
           },
         ),
       ),
@@ -140,6 +154,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _client.settings.trendChartAnimationMs = _trendChartAnim.toInt();
     _client.settings.numbersChartAnimationMs = _numbersChartAnim.toInt();
     _client.settings.themeMode = _themeMode;
+    _client.settings.averageBySubject = _averageBySubject;
     
     await _client.settings.saveSettings();
     themeNotifier.value = _themeMode;
@@ -226,6 +241,18 @@ class _SettingsPageState extends State<SettingsPage> {
                         onChanged: (v) => setState(() => _themeMode = v!),
                       ),
                     ],
+                  ),
+                ),
+                24.height,
+                _buildSectionTitle("Medie"),
+                Card(
+                  child: SwitchListTile(
+                    title: const Text("Totale per materia"),
+                    subtitle: const Text(
+                      "Calcola la media totale e dei periodi come media delle medie delle materie",
+                    ),
+                    value: _averageBySubject,
+                    onChanged: (v) => setState(() => _averageBySubject = v),
                   ),
                 ),
                 24.height,

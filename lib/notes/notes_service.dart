@@ -3,34 +3,72 @@ import '../core/api/http_client.dart';
 import 'note.dart';
 
 class NotesService {
+  static final NotesService _instance = NotesService._internal();
+  factory NotesService() => _instance;
+  NotesService._internal();
+
   final HttpClient _client = HttpClient();
+  List<List<Note>>? _cachedNotes;
+  Map<String, dynamic>? _rawNotesJson;
+  Future<List<List<Note>>>? _inFlightNotes;
 
-  Future<List<List<Note>>> fetchAllNotes() async {
-    final endpoint = "students/${_client.numericCode}/notes/all";
-    final response = await _client.get(endpoint);
+  void seedRawNotes(Map<String, dynamic> json) {
+    _rawNotesJson = json;
+  }
 
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
-      final notesCategories = Note.getNotes(json);
-      
-      final List<String> types = ["NTCL", "NTTE", "NTST", "NTWN"];
+  Future<List<List<Note>>> fetchAllNotes({bool forceRefresh = false}) {
+    if (_cachedNotes != null && !forceRefresh) {
+      return Future.value(_cachedNotes!);
+    }
+    if (_inFlightNotes != null && !forceRefresh) {
+      return _inFlightNotes!;
+    }
 
-      // Fetch full content for notes that have "..." as placeholder
-      for (int i = 0; i < notesCategories.length; i++) {
-        final categoryType = types[i];
-        final List<Note> categoryList = notesCategories[i];
-        
-        for (Note note in categoryList) {
-          if (note.message == "...") {
-            await _fetchNoteDetail(note, categoryType);
-          }
+    final future = _fetchAllNotesInternal(forceRefresh: forceRefresh);
+    _inFlightNotes = future;
+    future.whenComplete(() {
+      if (identical(_inFlightNotes, future)) {
+        _inFlightNotes = null;
+      }
+    });
+    return future;
+  }
+
+  Future<List<List<Note>>> _fetchAllNotesInternal({required bool forceRefresh}) async {
+    final Map<String, dynamic> json;
+    if (!forceRefresh && _rawNotesJson != null) {
+      json = _rawNotesJson!;
+      _rawNotesJson = null;
+    } else {
+      final endpoint = "students/${_client.numericCode}/notes/all";
+      final response = await _client.get(endpoint);
+      if (response.statusCode != 200) {
+        throw Exception("Failed to fetch notes");
+      }
+      json = await HttpClient.decodeJson(response.body) as Map<String, dynamic>;
+    }
+
+    final notesCategories = Note.getNotes(json);
+
+    const List<String> types = ["NTCL", "NTTE", "NTST", "NTWN"];
+    final List<Future<void>> detailFutures = [];
+
+    // Fetch full content in parallel for notes that have "..." as placeholder
+    for (int i = 0; i < notesCategories.length; i++) {
+      final categoryType = types[i];
+      for (final Note note in notesCategories[i]) {
+        if (note.message == "...") {
+          detailFutures.add(_fetchNoteDetail(note, categoryType));
         }
       }
-      
-      return notesCategories;
-    } else {
-      throw Exception("Failed to fetch notes");
     }
+
+    if (detailFutures.isNotEmpty) {
+      await Future.wait(detailFutures);
+    }
+
+    _cachedNotes = notesCategories;
+    return notesCategories;
   }
 
   Future<void> _fetchNoteDetail(Note note, String type) async {
@@ -44,5 +82,11 @@ class NotesService {
         note.isRead = true;
       }
     }
+  }
+
+  void clearCache() {
+    _cachedNotes = null;
+    _rawNotesJson = null;
+    _inFlightNotes = null;
   }
 }

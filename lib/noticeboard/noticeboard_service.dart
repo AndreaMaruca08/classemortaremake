@@ -4,38 +4,77 @@ import '../core/services/file_service.dart';
 import 'notice.dart';
 
 class NoticeboardService {
+  static final NoticeboardService _instance = NoticeboardService._internal();
+  factory NoticeboardService() => _instance;
+  NoticeboardService._internal();
+
   final HttpClient _client = HttpClient();
   final FileService _fileService = FileService();
+  List<List<Notice>>? _cachedNotices;
+  Future<List<List<Notice>>>? _inFlightNotices;
+  final Map<String, String> _cachedContents = {};
 
-  Future<List<List<Notice>>> fetchNoticeboard() async {
+  Future<List<List<Notice>>> fetchNoticeboard({bool forceRefresh = false}) {
+    if (_cachedNotices != null && !forceRefresh) {
+      return Future.value(_cachedNotices!);
+    }
+    if (_inFlightNotices != null && !forceRefresh) {
+      return _inFlightNotices!;
+    }
+
+    final future = _fetchNoticeboardInternal();
+    _inFlightNotices = future;
+    future.whenComplete(() {
+      if (identical(_inFlightNotices, future)) {
+        _inFlightNotices = null;
+      }
+    });
+    return future;
+  }
+
+  Future<List<List<Notice>>> _fetchNoticeboardInternal() async {
     final endpoint = "students/${_client.numericCode}/noticeboard";
     final response = await _client.get(endpoint);
 
     if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
-      
-      return [
+      final json = await HttpClient.decodeJson(response.body);
+
+      _cachedNotices = [
         Notice.fromJsonList(json, 1), // Circolari
         Notice.fromJsonList(json, 2), // Variazioni orario
         Notice.fromJsonList(json, 3), // Variazioni aula
         Notice.fromJsonList(json, 4), // Altro
       ];
+      return _cachedNotices!;
     } else {
       throw Exception("Failed to fetch notices");
     }
   }
 
+  void clearCache() {
+    _cachedNotices = null;
+    _inFlightNotices = null;
+    _cachedContents.clear();
+  }
+
   Future<String> readNoticeContent(int pubId, String evtCode) async {
     final String safeEvtCode = evtCode.isNotEmpty ? evtCode : "NTCL";
+    final cacheKey = "$safeEvtCode|$pubId";
+    if (_cachedContents.containsKey(cacheKey)) {
+      return _cachedContents[cacheKey]!;
+    }
+
     // Use the exact path structure from original code
     final endpoint = "students/${_client.numericCode}/noticeboard/read/$safeEvtCode/$pubId/101";
     // Many Spaggiari endpoints for "read" status or detail require POST
     final response = await _client.post(endpoint);
 
     if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
+      final json = await HttpClient.decodeJson(response.body);
       // Original code: return data["item"]["text"]
-      return json['item']?['text'] ?? json['cntDetail'] ?? "Nessun contenuto disponibile";
+      final text = json['item']?['text'] ?? json['cntDetail'] ?? "Nessun contenuto disponibile";
+      _cachedContents[cacheKey] = text;
+      return text;
     } else {
       return "Errore: ${response.statusCode}";
     }

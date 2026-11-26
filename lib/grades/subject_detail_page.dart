@@ -520,6 +520,7 @@ class _RecentGradesRow extends StatelessWidget {
                 fontSize: 30,
                 animationMs: animationMs,
                 showDetailOnTap: true,
+                animate: false,
               ),
             ),
           ),

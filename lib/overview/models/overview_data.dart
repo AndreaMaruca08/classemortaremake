@@ -98,6 +98,55 @@ class OverviewData {
     );
   }
 
+  factory OverviewData.fromParts({
+    required List<Grade> grades,
+    required List<dynamic> eventsJson,
+    required Map<String, dynamic> notesJson,
+    required List<Map<String, dynamic>> agendaJson,
+    required List<LessonHour> lessons,
+  }) {
+    final List<List<Note>> parsedNotes = Note.getNotes(notesJson);
+    final List<Note> disciplinary = parsedNotes[0];
+    final List<Note> annotations = parsedNotes[1];
+    final List<Note> classNotes = parsedNotes[2];
+    final List<Note> notices = parsedNotes[3];
+
+    final List<Attendance> absences = Attendance.forAchievement(eventsJson, "ABA0");
+    final List<Attendance> delays = Attendance.forAchievement(eventsJson, "ABR0");
+    final List<Attendance> shortDelays = Attendance.forAchievement(eventsJson, "ABR1");
+    final List<Attendance> exits = Attendance.forAchievement(eventsJson, "ABU0");
+
+    final List<Achievement> achievements = Achievement.getAchievements(
+      disciplinary,
+      annotations,
+      grades,
+      absences,
+      delays,
+      shortDelays,
+      exits,
+    );
+
+    return OverviewData(
+      achievements: achievements,
+      grades: grades,
+      absences: absences,
+      delays: delays,
+      shortDelays: shortDelays,
+      exits: exits,
+      disciplinaryNotes: disciplinary,
+      annotations: annotations,
+      classNotes: classNotes,
+      noteNotices: notices,
+      lessons: lessons,
+      homeworks: Info.fromJsonListHomeworks(agendaJson),
+      agendaItems: Info.fromJsonListAgenda(agendaJson),
+      tests: Info.fromJsonListTests(agendaJson),
+      otherAgenda: Info.fromJsonOther(agendaJson),
+      forTomorrow: Info.fromJsonForTomorrow(agendaJson),
+      eventCounts: Info.getTimes(agendaJson),
+    );
+  }
+
   Map<String, double> get averages {
     final validGrades = grades.where((g) =>
         !g.isCanceled &&

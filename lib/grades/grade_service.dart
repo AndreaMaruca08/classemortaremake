@@ -12,65 +12,101 @@ class GradeService {
 
   final HttpClient _client = HttpClient();
   List<Grade>? _cachedGrades;
+  Future<List<Grade>>? _inFlightGrades;
+  bool lastFetchSucceeded = true;
 
-  Future<List<Grade>> fetchGrades({bool forceRefresh = false}) async {
+  Future<List<Grade>> fetchGrades({bool forceRefresh = false}) {
     if (_cachedGrades != null && !forceRefresh) {
-      return _cachedGrades!;
+      lastFetchSucceeded = true;
+      return Future.value(_cachedGrades!);
+    }
+    if (_inFlightGrades != null && !forceRefresh) {
+      return _inFlightGrades!;
     }
 
-    final endpoint = "students/${_client.numericCode}/grades";
-    final response = await _client.get(endpoint);
+    final future = _fetchGradesInternal();
+    _inFlightGrades = future;
+    future.whenComplete(() {
+      if (identical(_inFlightGrades, future)) {
+        _inFlightGrades = null;
+      }
+    });
+    return future;
+  }
 
-    if (response.statusCode == 200) {
-      try {
-        final json = jsonDecode(response.body);
+  Future<List<Grade>> _fetchGradesInternal() async {
+    final endpoint = "students/${_client.numericCode}/grades";
+    try {
+      final response = await _client.get(endpoint);
+
+      if (response.statusCode == 200) {
+        final json = await HttpClient.decodeJson(response.body);
         _cachedGrades = Grade.forAchievement(json['grades'] ?? []);
+        lastFetchSucceeded = true;
         return _cachedGrades!;
-      } catch (e) {
-        print("Error parsing grades data: $e");
+      } else {
+        print("Failed to fetch grades: ${response.statusCode}");
+        lastFetchSucceeded = false;
         return [];
       }
-    } else {
-      print("Failed to fetch grades: ${response.statusCode}");
+    } catch (e) {
+      print("Error parsing grades data: $e");
+      lastFetchSucceeded = false;
       return [];
     }
   }
 
   void clearCache() {
     _cachedGrades = null;
+    _inFlightGrades = null;
   }
 
-  static List<Grade> getGeneralAverages(List<Grade> grades) {
-    double totalSum = 0.0;
-    double p1Sum = 0.0;
-    double p2Sum = 0.0;
-    int totalCount = 0;
-    int p1Count = 0;
-    int p2Count = 0;
-
-    for (Grade grade in grades) {
-      if (grade.isCanceled ||
-          grade.value == 0.0 ||
-          grade.subjectCode.toUpperCase() == "REL" ||
-          grade.subjectFullName.toUpperCase() == "RELIGIONE") {
-        continue;
-      }
-
-      totalSum += grade.value;
-      totalCount++;
-
-      if (grade.period == 1) {
-        p1Sum += grade.value;
-        p1Count++;
-      } else if (grade.period == 2) {
-        p2Sum += grade.value;
-        p2Count++;
-      }
+  static double _averageOfGrades(Iterable<Grade> grades) {
+    double sum = 0.0;
+    int count = 0;
+    for (final grade in grades) {
+      sum += grade.value;
+      count++;
     }
+    return count > 0 ? sum / count : 0.0;
+  }
 
-    double totalAverage = totalCount > 0 ? totalSum / totalCount : 0.0;
-    double p1Average = p1Count > 0 ? p1Sum / p1Count : 0.0;
-    double p2Average = p2Count > 0 ? p2Sum / p2Count : 0.0;
+  static double _averageOfSubjectAverages(Iterable<Grade> grades) {
+    final Map<String, List<double>> bySubject = {};
+    for (final grade in grades) {
+      bySubject.putIfAbsent(grade.subjectCode, () => []).add(grade.value);
+    }
+    if (bySubject.isEmpty) return 0.0;
+
+    double sumOfAverages = 0.0;
+    for (final values in bySubject.values) {
+      final subjectAvg = values.reduce((a, b) => a + b) / values.length;
+      sumOfAverages += subjectAvg;
+    }
+    return sumOfAverages / bySubject.length;
+  }
+
+  static List<Grade> getGeneralAverages(List<Grade> grades, {bool? bySubject}) {
+    final bool useBySubject = bySubject ?? HttpClient().settings.averageBySubject;
+
+    final validGrades = grades.where((grade) =>
+        !grade.isCanceled &&
+        grade.value != 0.0 &&
+        grade.subjectCode.toUpperCase() != "REL" &&
+        grade.subjectFullName.toUpperCase() != "RELIGIONE");
+
+    final p1Grades = validGrades.where((g) => g.period == 1);
+    final p2Grades = validGrades.where((g) => g.period == 2);
+
+    final double totalAverage = useBySubject
+        ? _averageOfSubjectAverages(validGrades)
+        : _averageOfGrades(validGrades);
+    final double p1Average = useBySubject
+        ? _averageOfSubjectAverages(p1Grades)
+        : _averageOfGrades(p1Grades);
+    final double p2Average = useBySubject
+        ? _averageOfSubjectAverages(p2Grades)
+        : _averageOfGrades(p2Grades);
 
     return [
       Grade(
@@ -78,7 +114,7 @@ class GradeService {
         subjectFullName: "Media totale",
         date: "${DateTime.now().year}",
         value: totalAverage,
-        displayValue: totalAverage.toStringAsFixed(3),
+        displayValue: totalAverage > 0 ? totalAverage.toStringAsFixed(3) : "-",
         description: "Media Totale dell'anno",
         period: 3,
         isCanceled: false,
@@ -90,7 +126,7 @@ class GradeService {
         subjectFullName: "Media primo quadrimestre",
         date: "${DateTime.now().year}",
         value: p1Average,
-        displayValue: p1Average.toStringAsFixed(2),
+        displayValue: p1Average > 0 ? p1Average.toStringAsFixed(2) : "-",
         description: "Media del primo quadrimestre",
         period: 1,
         isCanceled: false,
@@ -102,7 +138,7 @@ class GradeService {
         subjectFullName: "Media secondo quadrimestre",
         date: "${DateTime.now().year}",
         value: p2Average,
-        displayValue: p2Average.toStringAsFixed(2),
+        displayValue: p2Average > 0 ? p2Average.toStringAsFixed(2) : "-",
         description: "Media del secondo quadrimestre",
         period: 2,
         isCanceled: false,
@@ -146,7 +182,7 @@ class GradeService {
         subjectFullName: "Media totale di ${subject.subjectFullName}",
         date: "${DateTime.now().year}",
         value: totalAvg,
-        displayValue: totalAvg.toStringAsFixed(3),
+        displayValue: totalAvg > 0 ? totalAvg.toStringAsFixed(3) : "-",
         description: "Media totale della materia",
         period: 3,
         isCanceled: false,
@@ -158,7 +194,7 @@ class GradeService {
         subjectFullName: "Media 1° quadrimestre di ${subject.subjectFullName}",
         date: "${DateTime.now().year}",
         value: p1Avg,
-        displayValue: p1Avg.toStringAsFixed(2),
+        displayValue: p1Avg > 0 ? p1Avg.toStringAsFixed(2) : "-",
         description: "Media del primo quadrimestre",
         period: 1,
         isCanceled: false,
@@ -170,7 +206,7 @@ class GradeService {
         subjectFullName: "Media 2° quadrimestre di ${subject.subjectFullName}",
         date: "${DateTime.now().year}",
         value: p2Avg,
-        displayValue: p2Avg.toStringAsFixed(2),
+        displayValue: p2Avg > 0 ? p2Avg.toStringAsFixed(2) : "-",
         description: "Media del secondo quadrimestre",
         period: 2,
         isCanceled: false,

@@ -3,7 +3,9 @@ import '../achievement/achievement.dart';
 import '../achievement/streak.dart';
 import '../achievement/streak_detail_page.dart';
 import '../core/api/http_client.dart';
+import '../core/api/page_transition.dart';
 import '../core/services/external_site_service.dart';
+import 'home_loading_page.dart';
 import '../core/widgets/drawer.dart';
 import '../core/widgets/title.dart';
 import '../grades/grade.dart';
@@ -33,13 +35,14 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final OverviewService _overviewService = OverviewService();
   final GradeService _gradeService = GradeService();
+  // ignore: unused_field
   final ExternalSiteService _externalSiteService = ExternalSiteService();
   final StudentService _studentService = StudentService();
   final Save _storage = Save();
   final HttpClient _client = HttpClient();
 
   late Future<OverviewData?> _overviewFuture;
-  late Future<List<Grade>> _gradesFuture;
+  late Future<_HomeGradesSummary> _gradesFuture;
 
   @override
   void initState() {
@@ -51,16 +54,25 @@ class _HomePageState extends State<HomePage> {
   void _loadData({bool forceRefresh = false}) {
     setState(() {
       _overviewFuture = _overviewService.fetchOverview(forceRefresh: forceRefresh);
-      _gradesFuture = _gradeService.fetchGrades(forceRefresh: forceRefresh);
+      _gradesFuture = _gradeService
+          .fetchGrades(forceRefresh: forceRefresh)
+          .then(_HomeGradesSummary.fromGrades);
     });
   }
 
   Future<void> _handleRefresh() async {
-    _loadData(forceRefresh: true);
-    await _storage.getFavoriteAchievements();
-    await Future.wait([_overviewFuture, _gradesFuture]);
+    _overviewService.clearCache();
+    _gradeService.clearCache();
+    _studentService.clearCache();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      CustomPageRoute(
+        child: HomeLoadingPage(studentCode: widget.studentCode),
+      ),
+    );
   }
 
+  // ignore: unused_element
   Future<void> _openRegistryWeb() async {
     showDialog(
       context: context,
@@ -229,7 +241,7 @@ class _HomePageState extends State<HomePage> {
                     24.height,
 
                     // Grades Data
-                    FutureBuilder<List<Grade>>(
+                    FutureBuilder<_HomeGradesSummary>(
                       future: _gradesFuture,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -247,17 +259,32 @@ class _HomePageState extends State<HomePage> {
                           );
                         }
 
-                        final grades = snapshot.data!;
-                        final averages = GradeService.getGeneralAverages(grades);
-                        final streak = Streak().getStreak(grades.reversed.toList());
+                        final summary = snapshot.data!;
+                        final grades = summary.grades;
+                        final averages = summary.averages;
+                        final streak = summary.streak;
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              "Medie Generali",
-                              style: TextStyle(
-                                  fontSize: 22, fontWeight: FontWeight.bold),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                const Text(
+                                  "Medie Generali",
+                                  style: TextStyle(
+                                      fontSize: 22, fontWeight: FontWeight.bold),
+                                ),
+                                8.width,
+                                Text(
+                                  _client.settings.averageBySubject
+                                      ? "per materia"
+                                      : "per voti",
+                                  style: context.textTheme.bodySmall
+                                      ?.copyWith(color: Colors.grey),
+                                ),
+                              ],
                             ),
                             16.height,
 
@@ -311,7 +338,7 @@ class _HomePageState extends State<HomePage> {
 
                             // Grades List
                             Container(
-                              height: 270,
+                              height: 400,
                               decoration: context.containerDecoration,
                               child: ListView.separated(
                                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -319,14 +346,7 @@ class _HomePageState extends State<HomePage> {
                                 separatorBuilder: (context, index) => const Divider(height: 1),
                                 itemBuilder: (context, index) {
                                   final grade = grades[index];
-                                  // Find previous grade for the same subject
-                                  Grade? prev;
-                                  for (int i = index + 1; i < grades.length; i++) {
-                                    if (grades[i].subjectCode == grade.subjectCode) {
-                                      prev = grades[i];
-                                      break;
-                                    }
-                                  }
+                                  final prev = summary.previousGrades[index];
 
                                   return _GradeListTile(
                                     grade: grade,
@@ -339,19 +359,6 @@ class _HomePageState extends State<HomePage> {
                           ],
                         );
                       },
-                    ),
-
-                    32.height,
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                        ),
-                        onPressed: _openRegistryWeb,
-                        child: const Text("Apri Registro Web"),
-                      ),
                     ),
 
                     const SizedBox(height: 100),
@@ -579,6 +586,7 @@ class _GradeListTile extends StatelessWidget {
               fontSize: 18,
               animationMs: animationMs,
               showDetailOnTap: false,
+              animate: false,
             ),
             16.width,
             Expanded(
@@ -603,6 +611,36 @@ class _GradeListTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _HomeGradesSummary {
+  final List<Grade> grades;
+  final List<Grade> averages;
+  final Streak streak;
+  final List<Grade?> previousGrades;
+
+  _HomeGradesSummary({
+    required this.grades,
+    required this.averages,
+    required this.streak,
+    required this.previousGrades,
+  });
+
+  factory _HomeGradesSummary.fromGrades(List<Grade> grades) {
+    final previousGrades = List<Grade?>.filled(grades.length, null);
+    final Map<String, Grade> lastSeenBySubject = {};
+    for (int i = grades.length - 1; i >= 0; i--) {
+      final g = grades[i];
+      previousGrades[i] = lastSeenBySubject[g.subjectCode];
+      lastSeenBySubject[g.subjectCode] = g;
+    }
+    return _HomeGradesSummary(
+      grades: grades,
+      averages: GradeService.getGeneralAverages(grades),
+      streak: Streak().getStreak(grades.reversed.toList()),
+      previousGrades: previousGrades,
     );
   }
 }

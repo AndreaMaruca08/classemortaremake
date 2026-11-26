@@ -6,12 +6,28 @@ import 'package:mime/mime.dart';
 import '../api/http_client.dart';
 
 class FileService {
+  static final FileService _instance = FileService._internal();
+  factory FileService() => _instance;
+  FileService._internal();
+
   final HttpClient _client = HttpClient();
+  final Map<String, String> _cachedFilePaths = {};
 
   Future<void> downloadAndOpenFile({
     required String url,
     required String fileName,
   }) async {
+    final cacheKey = '$url|$fileName';
+    final cachedPath = _cachedFilePaths[cacheKey];
+    if (cachedPath != null) {
+      final cachedFile = File(cachedPath);
+      if (await cachedFile.exists() && await cachedFile.length() > 0) {
+        await OpenFilex.open(cachedPath);
+        return;
+      }
+      _cachedFilePaths.remove(cacheKey);
+    }
+
     try {
       String endpoint = url;
       if (url.startsWith('http')) {
@@ -19,7 +35,7 @@ class FileService {
           endpoint = url.replaceFirst(_client.baseUrl, '');
         } else {
           final response = await _client.getExternal(url);
-          await _processResponse(response, fileName);
+          await _processResponse(response, fileName, cacheKey);
           return;
         }
       }
@@ -29,14 +45,15 @@ class FileService {
       }
           
       final response = await _client.get(endpoint);
-      await _processResponse(response, fileName);
+      await _processResponse(response, fileName, cacheKey);
     } catch (e) {
       print('FileService Error: $e');
       rethrow;
     }
   }
 
-  Future<void> _processResponse(http.Response response, String fileName) async {
+  Future<void> _processResponse(
+      http.Response response, String fileName, String cacheKey) async {
     if (response.statusCode == 200) {
       final bytes = response.bodyBytes;
       
@@ -57,6 +74,7 @@ class FileService {
       await file.writeAsBytes(bytes);
 
       if (await file.exists()) {
+        _cachedFilePaths[cacheKey] = file.path;
         await OpenFilex.open(file.path);
       }
     } else {

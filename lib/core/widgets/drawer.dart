@@ -139,16 +139,6 @@ class AppDrawer extends StatelessWidget {
                     onTap: () => navigateTo('/noticeboard'),
                   ),
                   _DrawerItem(
-                    icon: Icons.mark_email_read,
-                    label: "Pagelle",
-                    onTap: () => navigateTo('/report_cards'),
-                  ),
-                  _DrawerItem(
-                    icon: Icons.book,
-                    label: "Curriculum PCTO",
-                    onTap: () => navigateTo('/curriculum'),
-                  ),
-                  _DrawerItem(
                     icon: Icons.games_outlined,
                     label: "Vacanze",
                     onTap: () => navigateTo('/holidays'),

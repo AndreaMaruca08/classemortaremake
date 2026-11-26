@@ -6,12 +6,14 @@ class Settings {
   int trendChartAnimationMs;
   int numbersChartAnimationMs;
   ThemeMode themeMode;
+  bool averageBySubject;
 
   Settings({
     this.gradeAnimationMs = 1500,
     this.trendChartAnimationMs = 1500,
     this.numbersChartAnimationMs = 1200,
     this.themeMode = ThemeMode.system,
+    this.averageBySubject = false,
   });
 
   Future<void> saveSettings() async {
@@ -20,6 +22,7 @@ class Settings {
     await prefs.setInt('AnimazioneGraficoAndamento', trendChartAnimationMs);
     await prefs.setInt('AnimazioneGraficoNumeri', numbersChartAnimationMs);
     await prefs.setInt('themeMode', themeMode.index);
+    await prefs.setBool('averageBySubject', averageBySubject);
   }
 
   Future<void> loadSettings() async {
@@ -29,5 +32,6 @@ class Settings {
     numbersChartAnimationMs = prefs.getInt('AnimazioneGraficoNumeri') ?? 1200;
     final themeIndex = prefs.getInt('themeMode') ?? ThemeMode.system.index;
     themeMode = ThemeMode.values[themeIndex];
+    averageBySubject = prefs.getBool('averageBySubject') ?? false;
   }
 }
